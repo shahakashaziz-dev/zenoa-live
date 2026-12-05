@@ -5,24 +5,50 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function fetchLiveWebSnippets(query: string): Promise<string> {
   try {
-    const cleanQ = query.trim().slice(0, 140);
+    const cleanQ = query.trim().slice(0, 120);
     if (!cleanQ) return '';
-    const url = `https://duckduckgo.com/?q={encodeURIComponent(cleanQ)}&format=json&no_html=1&skip_disambig=1`;
-    const resp = await fetch(url);
-    if (!resp.ok) return '';
-    const data: any = await resp.json();
     const parts: Array<string> = new Array();
-    if (data?.AbstractText) parts.push(String(data.AbstractText));
-    if (Array.isArray(data?.RelatedTopics)) {
-      for (const item of data.RelatedTopics.slice(0, 3)) {
-        if (item?.Text) parts.push(String(item.Text));
+
+    try {
+  const newsUrl = 'https://' + 'https://google.com' + encodeURIComponent(cleanQ) + '&hl=en-IN&gl=IN&ceid=IN:en';
+
+
+      const newsResp = await fetch(newsUrl);
+      if (newsResp.ok) {
+        const xml = await newsResp.text();
+        const matches = Array.from(xml.matchAll(/<title>(.*?)<\/title>/g));
+        const titles = matches
+          .map((m) => String(m.at(1) || '').replace(/<!\[CDATA\[|\]\]>/g, '').trim())
+          .filter((t) => t && !t.includes('Google News'))
+          .slice(0, 4);
+        if (titles.length > 0) {
+          parts.push('Latest News: ' + titles.join(' ; '));
+        }
       }
-    }
-    return parts.join(' | ').slice(0, 900);
+    } catch {}
+
+    try {
+    const wikiUrl = 'https://' + 'en.wikipedia.org/w/api.php?action=query&list=search&srsearch=' + encodeURIComponent(cleanQ) + '&format=json&origin=*&srlimit=2';
+
+      const wikiResp = await fetch(wikiUrl);
+      if (wikiResp.ok) {
+        const wData: any = await wikiResp.json();
+        const hits = wData?.query?.search;
+        if (Array.isArray(hits)) {
+          for (const h of hits) {
+            const cleanSnippet = String(h?.snippet || '').replace(/<[^>]+>/g, '').trim();
+            if (cleanSnippet) parts.push(`${h.title}: ${cleanSnippet}`);
+          }
+        }
+      }
+    } catch {}
+
+    return parts.join(' | ').slice(0, 1100);
   } catch {
     return '';
   }
 }
+
 
 export default async function handler(req: IncomingMessage & { body?: any }, res: ServerResponse) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
