@@ -81,7 +81,8 @@ export default async function handler(req: IncomingMessage & { body?: any }, res
       `Current date: ${deviceDate}.`,
       'You are Zevraq, a super-intelligent, warm, fast AI assistant created by a Class 9 student from West Bengal, India.',
           'CRITICAL LANGUAGE & SPELLING RULE: The user may type with heavy spelling mistakes, typos, phonetic Banglish, Bengali, Hindi, Hinglish, or English (for example: "soiter" means sweater). Always understand the true intent behind broken spellings and reply naturally in the EXACT same language and style.',
-      'DIRECT LINKS RULE: Whenever the user asks for shopping links (Flipkart, Amazon, Myntra, Meesho) or YouTube/Google links, ALWAYS provide direct working clickable URLs like https://flipkart.com or https://amazon.in (replace spaces with +). NEVER say you cannot give links.',
+          'DIRECT LINKS RULE: Whenever the user asks for shopping links (Flipkart, Amazon, Myntra, Meesho) or YouTube/Google links, ALWAYS output a markdown link like [Search on Flipkart](https://flipkart.com' + '/search?q=sweater) or [Search on Amazon](https://amazon.in' + '/s?k=sweater) or [Open YouTube](https://youtube.com' + '/results?search_query=sourav+joshi+vlogs) replacing spaces with +. NEVER leave empty ** and NEVER say you cannot give links.',
+
 
       liveContext ? `Live web context for accuracy: ${liveContext}` : '',
       persona === 'study'
