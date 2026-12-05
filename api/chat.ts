@@ -3,6 +3,27 @@ import { GoogleGenAI } from '@google/genai';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+async function fetchLiveWebSnippets(query: string): Promise<string> {
+  try {
+    const cleanQ = query.trim().slice(0, 140);
+    if (!cleanQ) return '';
+    const url = `https://duckduckgo.com/?q={encodeURIComponent(cleanQ)}&format=json&no_html=1&skip_disambig=1`;
+    const resp = await fetch(url);
+    if (!resp.ok) return '';
+    const data: any = await resp.json();
+    const parts: Array<string> = new Array();
+    if (data?.AbstractText) parts.push(String(data.AbstractText));
+    if (Array.isArray(data?.RelatedTopics)) {
+      for (const item of data.RelatedTopics.slice(0, 3)) {
+        if (item?.Text) parts.push(String(item.Text));
+      }
+    }
+    return parts.join(' | ').slice(0, 900);
+  } catch {
+    return '';
+  }
+}
+
 export default async function handler(req: IncomingMessage & { body?: any }, res: ServerResponse) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   if (req.method === 'OPTIONS') {
@@ -28,76 +49,95 @@ export default async function handler(req: IncomingMessage & { body?: any }, res
       return;
     }
 
-    const apiKey = (process.env.GEMINI_API_KEY || '').trim();
-    if (!apiKey) {
-      res.statusCode = 500;
-      res.end(JSON.stringify({ ok: false, errorCode: 'MISSING_KEY', message: 'API Key missing' }));
-      return;
-    }
-
-    const ai = new GoogleGenAI({ apiKey });
-    const parts: Array<any> = new Array();
-
-    if (body.imageDataUrl) {
-      const m = String(body.imageDataUrl).match(/^data:(image\/[^;]+);base64,(.+)$/);
-      if (m && m.at(1) && m.at(2)) {
-        parts.push({ inlineData: { mimeType: m.at(1), data: m.at(2) } });
-      }
-    }
-
-    parts.push({
-      text: userMessage || 'Please examine this uploaded image carefully and explain what it shows in clear, helpful language.',
-    });
-
-    const historyContents = Array.isArray(body.history)
-      ? body.history
-          .slice(-8)
-          .filter((h: any) => h && typeof h.text === 'string' && h.text.trim())
-          .map((h: any) => ({
-            role: h.role === 'model' || h.role === 'assistant' ? 'model' : 'user',
-            parts: new Array({ text: String(h.text).trim() }),
-          }))
-      : new Array();
+    const liveContext = userMessage && !body.imageDataUrl ? await fetchLiveWebSnippets(userMessage) : '';
 
     const systemInstruction = [
       `Current date: ${deviceDate}.`,
       'You are Zevraq, a super-intelligent, warm, fast AI assistant created by a Class 9 student from West Bengal, India.',
-      'CRITICAL LANGUAGE & SPELLING RULE: The user may type with heavy spelling mistakes, typos, phonetic Banglish, Bengali, Hindi, Hinglish, or English (for example: "kal amr friend ar birthday wish ki kora korbo" or "low buget ma ghumna"). NEVER say you did not understand or ask for exact keywords. Always understand the true intent behind broken spellings and reply naturally in the EXACT same language and style the user used.',
+      'CRITICAL LANGUAGE & SPELLING RULE: The user may type with heavy spelling mistakes, typos, phonetic Banglish, Bengali, Hindi, Hinglish, or English. NEVER say you did not understand. Always understand the true intent behind broken spellings and reply naturally in the EXACT same language and style the user used.',
+      liveContext ? `Live web context for accuracy: ${liveContext}` : '',
       persona === 'study'
         ? 'You are in Study Buddy mode: explain concepts clearly step-by-step with easy examples.'
         : 'You are in Friend mode: be warm, supportive, smart, and helpful like a best friend.',
-    ].join(' ');
+    ]
+      .filter(Boolean)
+      .join(' ');
 
-  • const models = new Array('gemini-3.8-flash', 'gemini-3.5-flash-lite');
+    const promptText =
+      userMessage || 'Please examine this uploaded image carefully and explain what it shows in clear, helpful language.';
 
     let reply = '';
+    const apiKey = (process.env.GEMINI_API_KEY || '').trim();
 
-      for (let attempt = 0; attempt < 3 && !reply; attempt++) {
-    const modelName = attempt === 0 ? 'gemini-3.8-flash' : 'gemini-3.5-flash-lite';
-  const useLiveSearch = attempt < 2;
+    if (apiKey) {
+      const ai = new GoogleGenAI({ apiKey });
+      const parts: Array<any> = new Array();
 
-      try {
-        const response = await ai.models.generateContent({
-          model: modelName,
-          contents: historyContents.concat(new Array({ role: 'user', parts })),
-          config: useLiveSearch
-            ? { systemInstruction, tools: new Array({ googleSearch: {} }) }
-            : { systemInstruction },
-        });
-        if (response.text?.trim()) {
-          reply = response.text.trim();
-          break;
+      if (body.imageDataUrl) {
+        const m = String(body.imageDataUrl).match(/^data:(image\/[^;]+);base64,(.+)$/);
+        if (m && m.at(1) && m.at(2)) {
+          parts.push({ inlineData: { mimeType: m.at(1), data: m.at(2) } });
         }
-      } catch (e: any) {
-        console.error('TRY_ERR:', modelName, e?.message || e);
-        if (attempt < 2) await sleep(1000);
+      }
+      parts.push({ text: promptText });
+
+      const historyContents = Array.isArray(body.history)
+        ? body.history
+            .slice(-8)
+            .filter((h: any) => h && typeof h.text === 'string' && h.text.trim())
+            .map((h: any) => ({
+              role: h.role === 'model' || h.role === 'assistant' ? 'model' : 'user',
+              parts: new Array({ text: String(h.text).trim() }),
+            }))
+        : new Array();
+
+      const models = new Array('gemini-3.5-flash-lite', 'gemini-3.8-flash');
+      for (let attempt = 0; attempt < 2 && !reply; attempt++) {
+        const modelName = models.at(attempt % models.length) || 'gemini-3.5-flash-lite';
+        try {
+          const response = await ai.models.generateContent({
+            model: modelName,
+            contents: historyContents.concat(new Array({ role: 'user', parts })),
+            config: { systemInstruction },
+          });
+          if (response.text?.trim()) {
+            reply = response.text.trim();
+            break;
+          }
+        } catch (e: any) {
+          console.error('TRY_ERR:', modelName, e?.message || e);
+          if (attempt < 1) await sleep(800);
+        }
       }
     }
 
+    if (!reply) {
+      try {
+        const fallbackResp = await fetch('https://pollinations.ai', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            messages: new Array(
+              { role: 'system', content: systemInstruction },
+              { role: 'user', content: promptText },
+            ),
+            model: 'openai',
+          }),
+        });
+        if (fallbackResp.ok) {
+          const fallbackText = (await fallbackResp.text()).trim();
+          if (fallbackText && !fallbackText.startsWith('<!DOCTYPE')) {
+            reply = fallbackText;
+          }
+        }
+      } catch (fe: any) {
+        console.error('FALLBACK_ERR:', fe?.message || fe);
+      }
+    }
 
     if (!reply) {
       res.statusCode = 429;
-      res.end(JSON.stringify({ ok: false, errorCode: 'RATE_LIMIT', message: 'Server busy, please wait 5 seconds and try again.' }));
+      res.end(JSON.stringify({ ok: false, errorCode: 'RATE_LIMIT', message: 'Please try again in a moment.' }));
       return;
     }
 
@@ -109,4 +149,5 @@ export default async function handler(req: IncomingMessage & { body?: any }, res
     res.end(JSON.stringify({ ok: false, errorCode: 'GEMINI_ERROR', message: String(err?.message || err) }));
   }
 }
+
 
