@@ -971,6 +971,18 @@ export default function App() {
                             </>
                           )}
                         </button>
+                                                <button
+                          type="button"
+                          onClick={() => {
+                            const shareText = `${msg.text}\n\n✨ Answered by Zevraq AI (Free): https://vercel.app`;
+                            const waUrl = 'https://' + 'wa.me/?text=' + encodeURIComponent(shareText);
+                            window.open(waUrl, '_blank');
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 font-medium transition cursor-pointer"
+                        >
+                          📤 Share
+                        </button>
+
                       </div>
                     )}
                   </div>
@@ -994,6 +1006,29 @@ export default function App() {
         {/* Bottom Input Area + Original Multilingual Sub-caption */}
         <footer className="shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 sm:px-6 pt-2.5 pb-2">
           <div className="max-w-3xl mx-auto space-y-1.5">
+                        {persona === 'study' && !pendingPhoto && (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                {[
+                  { label: '📝 Short Notes', prompt: 'Give 5-minute easy exam short notes on: ' },
+                  { label: '❓ 5 MCQs', prompt: 'Create 5 important exam MCQs with answers on: ' },
+                  { label: '🧮 Step-by-Step', prompt: 'Solve this step-by-step in simple language: ' },
+                  { label: '💡 Easy Summary', prompt: 'Explain this chapter in very simple points: ' },
+                ].map((chip) => (
+                  <button
+                    key={chip.label}
+                    type="button"
+                    onClick={() => {
+                      setInput(chip.prompt);
+                      textareaRef.current?.focus();
+                    }}
+                    className="shrink-0 px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 hover:bg-sky-100 transition cursor-pointer"
+                  >
+                    {chip.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
             {voiceNotice && (
               <div className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded-xl px-3 py-1.5 flex items-center justify-between gap-2">
                 <span>{voiceNotice}</span>
