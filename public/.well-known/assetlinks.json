@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "app.vercel.zevraq.twa",
+        "sha256_cert_fingerprints": ["92:99:C5:69:B1:B6:A3:EC:86:45:F0:64:B7:6D:E3:9E:04:E5:04:87:40:14:61:8C:67:CC:E8:36:E3:C3:FB:55"]
+      }
+    }]
