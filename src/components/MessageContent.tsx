@@ -104,7 +104,7 @@ function renderInlineTokens(text: string, keyPrefix: string, isAssistant: boolea
                     ? 'inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-xs no-underline'
                     : 'inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 my-1 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-xs no-underline'
               }
-
+>
             {isTelLink && <Phone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
             {isMapsLink && <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
             {isPhotoLink && <ImageIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
@@ -147,7 +147,7 @@ function renderInlineTokens(text: string, keyPrefix: string, isAssistant: boolea
                     ? 'inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-xs no-underline'
                     : 'inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 my-1 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-xs no-underline'
               }
-
+>
               {isBareTel && <Phone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
               {isBareMapsLink && <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
               <span>
