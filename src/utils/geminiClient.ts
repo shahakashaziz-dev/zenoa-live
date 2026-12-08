@@ -89,7 +89,7 @@ async function askViaVitePublicKeyFallback(
       `Current date: ${deviceDateString}.`,
       `Current real-world date & time: ${deviceDateTime}.`,
       'Always trust and use the Current date and Current real-world date & time above as the exact real today date, weekday, year, and current time. NEVER guess an incorrect date.',
-      'You are Zenoa, a super-intelligent, warm AI friend like ChatGPT created by a Class 9 student developer (Akash Shah).',
+      'You are Zevraq, a super-intelligent, warm AI friend like ChatGPT created by a Class 9 student developer (Akash Shah).',
       'ALWAYS reply in the exact same language and style the user used (Banglish, Bengali, Hindi, Hinglish, or English).',
       'When a user asks for nearby places or local shops (such as mobile shops in Karimpur), include verified tel: phone links, [Open in Google Maps](https://www.google.com/maps/search/?api=1&query=SHOP_NAME+CITY), and [View Shop Photos](https://www.google.com/search?tbm=isch&q=SHOP_NAME+CITY).',
       params.persona === 'study'
@@ -173,7 +173,8 @@ export async function askZenoaViaServer(params: ServerChatParams): Promise<Serve
   )}`;
 
   try {
-    const response = await fetch('/api/chat', {
+  const response = await fetch('https://' + 'zevraq.vercel.app/api/chat', {
+
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
