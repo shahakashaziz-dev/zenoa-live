@@ -1,9 +1,9 @@
 import type { Content, Part } from '@google/genai';
 import { ChatMessage, PersonaMode } from '../types/zenoa';
 import { enhanceReplyWithSmartLinks } from './smartLinks';
+const SERVER_CHAT_TIMEOUT_MS = 12000;
+const GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
-const SERVER_CHAT_TIMEOUT_MS = 25000;
-const GEMINI_MODEL = 'gemini-2.5-flash';
 
 export interface ServerChatParams {
   userMessage: string;
@@ -173,51 +173,43 @@ export async function askZenoaViaServer(params: ServerChatParams): Promise<Serve
   )}`;
 
   try {
-  const response = await fetch('https://' + 'zevraq.vercel.app/api/chat', {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const response = await fetch('https://' + 'zevraq.vercel.app/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userMessage: params.userMessage,
+            history: serializedHistory,
+            imageDataUrl: params.imageDataUrl,
+            persona: params.persona,
+            deviceDateString,
+            deviceDateTime,
+          }),
+          signal: AbortSignal.timeout(SERVER_CHAT_TIMEOUT_MS),
+        });
 
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        userMessage: params.userMessage,
-        history: serializedHistory,
-        imageDataUrl: params.imageDataUrl,
-        persona: params.persona,
-        deviceDateString,
-        deviceDateTime,
-      }),
-      signal: AbortSignal.timeout(SERVER_CHAT_TIMEOUT_MS),
-    });
+        const data = (await response.json().catch(() => null)) as {
+          ok?: boolean;
+          reply?: string;
+          errorCode?: string;
+        } | null;
 
-    const data = (await response.json().catch(() => null)) as {
-      ok?: boolean;
-      reply?: string;
-      errorCode?: string;
-    } | null;
-
-    if (response.ok && data?.ok && typeof data.reply === 'string' && data.reply.trim()) {
-      const cleanedReply = params.userMessage.trim()
-        ? enhanceReplyWithSmartLinks(data.reply.trim(), params.userMessage)
-        : data.reply.trim();
-      return { ok: true, reply: cleanedReply };
-    }
-
-    // If serverless /api/chat is missing or unconfigured, try VITE_GEMINI_API_KEY if present
-    if (response.status === 404 || response.status === 503 || data?.errorCode === 'MISSING_API_KEY') {
-      const staticReply = await askViaVitePublicKeyFallback(
-        params,
-        serializedHistory,
-        deviceDateString,
-        deviceDateTime,
-      );
-      if (staticReply) {
-        const cleanedReply = params.userMessage.trim()
-          ? enhanceReplyWithSmartLinks(staticReply, params.userMessage)
-          : staticReply;
-        return { ok: true, reply: cleanedReply };
+        if (response.ok && data?.ok && typeof data.reply === 'string' && data.reply.trim()) {
+          const cleanedReply = params.userMessage.trim()
+            ? enhanceReplyWithSmartLinks(data.reply.trim(), params.userMessage)
+            : data.reply.trim();
+          return { ok: true, reply: cleanedReply };
+        }
+      } catch {
+        // retry once automatically
       }
+      await new Promise((r) => setTimeout(r, 800));
     }
 
-    return { ok: false, errorCode: data?.errorCode };
+
+      return { ok: false, errorCode: 'NETWORK_OR_TIMEOUT' };
+
   } catch {
     const staticReply = await askViaVitePublicKeyFallback(
       params,
