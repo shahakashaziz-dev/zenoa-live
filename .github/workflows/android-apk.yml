@@ -23,6 +23,7 @@ jobs:
           npm install @capacitor/core @capacitor/cli @capacitor/android --legacy-peer-deps
           npx cap add android
           npx cap sync android
+          printf '\ndependencies {\n    implementation(platform("org.jetbrains.kotlin:kotlin-bom:1.8.22"))\n}\n' >> android/app/build.gradle
       - name: Generate Release Keystore & Build APK
         run: |
           keytool -genkey -v -keystore zevraq-release.keystore -alias zevraq -keyalg RSA -keysize 2048 -validity 10000 -storepass zevraq123 -keypass zevraq123 -dname "CN=Zevraq, OU=App, O=Zevraq, L=Kolkata, ST=WB, C=IN"
@@ -34,4 +35,5 @@ jobs:
         with:
           name: Zevraq-Release-APK
           path: android/app/build/outputs/apk/release/app-release.apk
+
 
