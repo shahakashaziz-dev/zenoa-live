@@ -1,0 +1,6 @@
+{
+  "appId": "com.zevraq.ai",
+  "appName": "Zevraq",
+  "webDir": "dist",
+  "bundledWebRuntime": false
+}
