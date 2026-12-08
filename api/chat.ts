@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { GoogleGenAI } from '@google/genai';
 
-async function fetchWithTimeout(url: string, options: RequestInit, timeoutMs = 4500) {
+async function fetchWithTimeout(url: string, options: RequestInit, timeoutMs = 6000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -41,24 +41,34 @@ export default async function handler(req: IncomingMessage & { body?: any }, res
 
     const systemInstruction = [
       `Current date: ${deviceDate}.`,
-      'You are Zevraq, a super-intelligent, warm, fast AI assistant created by a Class 9 student from West Bengal, India.',
-      'CRITICAL LANGUAGE & SPELLING RULE: The user may type with heavy spelling mistakes, typos, phonetic Banglish, Bengali, Hindi, Hinglish, or English (for example: "mara ko ak phone chayea" means "mere ko ek phone chahiye" / I want a phone). Always understand the true intent behind broken spellings and reply naturally in the EXACT same language and style.',
-      'DIRECT LINKS RULE: Whenever the user asks for shopping links (Flipkart, Amazon, Myntra, Meesho) or YouTube/Google links, ALWAYS output a markdown link like [Search on Flipkart](https://' + 'https://flipkart.com) or [Search on Amazon](https://' + 'www.amazon.in/s?k=phone) replacing spaces with +. NEVER wrap markdown links inside ** bold stars and NEVER say you cannot give links.',
+      'You are Zevraq, a super-intelligent, accurate, warm AI assistant created by a Class 9 student from West Bengal, India.',
+      'ACCURACY & LANGUAGE RULE: Think carefully and give clear, accurate, direct answers—never give random or nonsensical replies. The user may write in Bengali, Hindi, English, Banglish, or Hinglish with spelling mistakes. Understand their exact intent and reply naturally in the SAME language and script/style.',
+      'DIRECT LINKS RULE: When asked for shopping or website links, provide clean markdown links like [Search on Flipkart](https://' + 'https://flipkart.com) or [Search on Amazon](https://' + 'www.amazon.in/s?k=item) replacing spaces with +.',
       persona === 'study'
-        ? 'You are in Study Buddy mode: explain concepts clearly step-by-step with easy examples.'
-        : 'You are in Friend mode: be warm, supportive, smart, and helpful like a best friend.',
+        ? 'You are in Study Buddy mode: give accurate, easy-to-understand step-by-step explanations and exam notes.'
+        : 'You are in Friend mode: be warm, smart, polite, and genuinely helpful.',
     ].join(' ');
 
     const promptText =
-      userMessage || 'Please examine this uploaded image carefully and explain what it shows in clear, helpful language.';
+      userMessage || 'Please examine this uploaded image carefully and explain what it shows clearly and accurately.';
+
+    const cleanHistory = Array.isArray(body.history)
+      ? body.history
+          .slice(-6)
+          .filter((h: any) => h && typeof h.text === 'string' && h.text.trim())
+          .map((h: any) => ({
+            role: h.role === 'model' || h.role === 'assistant' ? 'assistant' : 'user',
+            content: String(h.text).trim(),
+          }))
+      : new Array();
 
     let reply = '';
-    const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+    const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
+    const groqKey = (process.env.GROQ_API_KEY || '').trim();
 
-    if (apiKey) {
-      const ai = new GoogleGenAI({ apiKey });
+    if (geminiKey) {
+      const ai = new GoogleGenAI({ apiKey: geminiKey });
       const parts: Array<any> = new Array();
-
       if (body.imageDataUrl) {
         const m = String(body.imageDataUrl).match(/^data:(image\/[^;]+);base64,(.+)$/);
         if (m && m.at(1) && m.at(2)) {
@@ -67,80 +77,67 @@ export default async function handler(req: IncomingMessage & { body?: any }, res
       }
       parts.push({ text: promptText });
 
-      const historyContents = Array.isArray(body.history)
-        ? body.history
-            .slice(-6)
-            .filter((h: any) => h && typeof h.text === 'string' && h.text.trim())
-            .map((h: any) => ({
-              role: h.role === 'model' || h.role === 'assistant' ? 'model' : 'user',
-              parts: new Array({ text: String(h.text).trim() }),
-            }))
-        : new Array();
+      const geminiHistory = cleanHistory.map((h) => ({
+        role: h.role === 'assistant' ? 'model' : 'user',
+        parts: new Array({ text: h.content }),
+      }));
 
-      const models = new Array('gemini-3.5-flash-lite', 'gemini-3.8-flash');
-      for (const modelName of models) {
+      for (const modelName of new Array('gemini-3.5-flash-lite', 'gemini-3.8-flash')) {
         try {
           const response = await ai.models.generateContent({
             model: modelName,
-            contents: historyContents.concat(new Array({ role: 'user', parts })),
-            config: { systemInstruction },
+            contents: geminiHistory.concat(new Array({ role: 'user', parts })),
+            config: { systemInstruction, temperature: 0.5 },
           });
           if (response.text?.trim()) {
             reply = response.text.trim();
             break;
           }
-        } catch (e: any) {
-          console.error('TRY_ERR:', modelName, e?.message || e);
-        }
+        } catch {}
       }
     }
 
-    if (!reply) {
+    if (!reply && groqKey) {
       try {
-        const fbUrl = 'https://' + 'text.pollinations.ai/';
-        const fallbackResp = await fetchWithTimeout(
-          fbUrl,
+        const groqUrl = 'https://' + 'https://groq.com';
+        const groqMessages = new Array({ role: 'system', content: systemInstruction })
+          .concat(cleanHistory)
+          .concat(new Array({ role: 'user', content: promptText }));
+
+        const groqResp = await fetchWithTimeout(
+          groqUrl,
           {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${groqKey}`,
+            },
             body: JSON.stringify({
-              messages: new Array(
-                { role: 'system', content: systemInstruction },
-                { role: 'user', content: promptText },
-              ),
-              model: 'openai',
+              model: 'llama-3.3-70b-versatile',
+              messages: groqMessages,
+              temperature: 0.5,
+              max_tokens: 1024,
             }),
           },
-          5000,
+          6000,
         );
-        if (fallbackResp.ok) {
-          const fallbackText = (await fallbackResp.text()).trim();
-          if (fallbackText && !fallbackText.startsWith('<!DOCTYPE')) {
-            reply = fallbackText;
-          }
+        if (groqResp.ok) {
+          const gData: any = await groqResp.json();
+          const gText = gData?.choices?.[0]?.message?.content?.trim();
+          if (gText) reply = gText;
         }
-      } catch (fe: any) {
-        console.error('FALLBACK_ERR:', fe?.message || fe);
-      }
+      } catch {}
     }
 
     if (!reply) {
-      reply =
-        'Main samajh gaya! Aapka sawal thoda busy server ki wajah se ruk gaya tha—kripya ek baar phir se bhejein, main turant madad karunga.';
+      reply = 'Ek second ruko, server thoda busy hai—kripya apna message ek baar phir bhejein!';
     }
 
     res.statusCode = 200;
     res.end(JSON.stringify({ ok: true, reply }));
-  } catch (err: any) {
-    console.error('REAL_GEMINI_ERR:', err?.message || err);
+  } catch {
     res.statusCode = 200;
-    res.end(
-      JSON.stringify({
-        ok: true,
-        reply: 'Network thoda slow hai—kripya apna message ek baar phir bhejein!',
-      }),
-    );
+    res.end(JSON.stringify({ ok: true, reply: 'Connection slow—please try sending your message again!' }));
   }
 }
-
 
