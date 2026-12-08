@@ -26,14 +26,16 @@ jobs:
           printf '\ndependencies {\n    implementation(platform("org.jetbrains.kotlin:kotlin-bom:1.8.22"))\n}\n' >> android/app/build.gradle
       - name: Generate Release Keystore & Build APK
         run: |
-          keytool -genkey -v -keystore zevraq-release.keystore -alias zevraq -keyalg RSA -keysize 2048 -validity 10000 -storepass zevraq123 -keypass zevraq123 -dname "CN=Zevraq, OU=App, O=Zevraq, L=Kolkata, ST=WB, C=IN"
+          keytool -genkey -v -keystore "$GITHUB_WORKSPACE/zevraq-release.keystore" -alias zevraq -keyalg RSA -keysize 2048 -validity 10000 -storepass zevraq123 -keypass zevraq123 -dname "CN=Zevraq, OU=App, O=Zevraq, L=Kolkata, ST=WB, C=IN"
           cd android
           chmod +x gradlew
-          ./gradlew assembleRelease -Pandroid.injected.signing.store.file=../zevraq-release.keystore -Pandroid.injected.signing.store.password=zevraq123 -Pandroid.injected.signing.key.alias=zevraq -Pandroid.injected.signing.key.password=zevraq123
+          ./gradlew assembleRelease -Pandroid.injected.signing.store.file="$GITHUB_WORKSPACE/zevraq-release.keystore" -Pandroid.injected.signing.store.password=zevraq123 -Pandroid.injected.signing.key.alias=zevraq -Pandroid.injected.signing.key.password=zevraq123
       - name: Upload Signed APK
         uses: actions/upload-artifact@v4
         with:
           name: Zevraq-Release-APK
           path: android/app/build/outputs/apk/release/app-release.apk
+
+
 
 
