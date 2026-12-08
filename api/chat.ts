@@ -15,7 +15,7 @@ function postJsonHttps(hostname: string, path: string, headers: Record<string, s
           'Content-Length': Buffer.byteLength(data),
           ...headers,
         },
-          timeout: 3500,
+          timeout: 3000,
 
       },
       (res) => {
@@ -94,10 +94,12 @@ export default async function handler(req: IncomingMessage & { body?: any }, res
         .concat(cleanHistory)
         .concat(new Array({ role: 'user', content: promptText }));
 
-      for (const groqModel of new Array('llama-3.1-8b-instant', 'llama-3.3-70b-versatile')) {
+    for (const groqModel of new Array('llama-3.1-8b-instant')) {
+
         try {
           const gRes = await postJsonHttps(
-            'https://groq.com',
+          'api.' + 'groq.com',
+
             '/openai/v1/chat/completions',
             { Authorization: `Bearer ${groqKey}` },
             {
