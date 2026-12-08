@@ -1,14 +1,36 @@
 import type { IncomingMessage, ServerResponse } from 'http';
+import https from 'https';
 import { GoogleGenAI } from '@google/genai';
 
-async function fetchWithTimeout(url: string, options: RequestInit, timeoutMs = 8000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...options, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
+function postJsonHttps(hostname: string, path: string, headers: Record<string, string>, payload: unknown): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const data = JSON.stringify(payload);
+    const req = https.request(
+      {
+        hostname,
+        path,
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(data),
+          ...headers,
+        },
+        timeout: 8000,
+      },
+      (res) => {
+        let raw = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => (raw += chunk));
+        res.on('end', () => resolve({ status: res.statusCode || 500, body: raw }));
+      },
+    );
+    req.on('timeout', () => {
+      req.destroy(new Error('timeout'));
+    });
+    req.on('error', reject);
+    req.write(data);
+    req.end();
+  });
 }
 
 export default async function handler(req: IncomingMessage & { body?: any }, res: ServerResponse) {
@@ -63,48 +85,36 @@ export default async function handler(req: IncomingMessage & { body?: any }, res
       : new Array();
 
     let reply = '';
-    let debugErr = '';
     const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
     const groqKey = (process.env.GROQ_API_KEY || '').trim();
 
     if (!body.imageDataUrl && groqKey) {
-      const groqUrl = 'https://' + 'https://groq.com';
       const groqMessages = new Array({ role: 'system', content: systemInstruction })
         .concat(cleanHistory)
         .concat(new Array({ role: 'user', content: promptText }));
 
-      for (const groqModel of new Array('llama-3.1-8b-instant', 'openai/gpt-oss-120b', 'llama-3.3-70b-versatile')) {
+      for (const groqModel of new Array('llama-3.1-8b-instant', 'llama-3.3-70b-versatile')) {
         try {
-          const groqResp = await fetchWithTimeout(
-            groqUrl,
+          const gRes = await postJsonHttps(
+            'https://groq.com',
+            '/openai/v1/chat/completions',
+            { Authorization: `Bearer ${groqKey}` },
             {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${groqKey}`,
-              },
-              body: JSON.stringify({
-                model: groqModel,
-                messages: groqMessages,
-                temperature: 0.5,
-                max_tokens: 1024,
-              }),
+              model: groqModel,
+              messages: groqMessages,
+              temperature: 0.5,
+              max_tokens: 1024,
             },
-            7000,
           );
-          if (groqResp.ok) {
-            const gData: any = await groqResp.json();
+          if (gRes.status >= 200 && gRes.status < 300) {
+            const gData: any = JSON.parse(gRes.body);
             const gText = gData?.choices?.[0]?.message?.content?.trim();
             if (gText) {
               reply = gText;
               break;
             }
-          } else {
-            debugErr += `Groq(${groqModel}):${groqResp.status} `;
           }
-        } catch (ge: any) {
-          debugErr += `GroqErr:${ge?.message || 'fail'} `;
-        }
+        } catch {}
       }
     }
 
@@ -124,7 +134,7 @@ export default async function handler(req: IncomingMessage & { body?: any }, res
         parts: new Array({ text: h.content }),
       }));
 
-      for (const modelName of new Array('gemini-2.5-flash', 'gemini-2.5-flash-lite')) {
+      for (const modelName of new Array('gemini-3.5-flash-lite', 'gemini-3.8-flash')) {
         try {
           const response = await ai.models.generateContent({
             model: modelName,
@@ -135,22 +145,18 @@ export default async function handler(req: IncomingMessage & { body?: any }, res
             reply = response.text.trim();
             break;
           }
-        } catch (e: any) {
-          debugErr += `Gem(${modelName}):${(e?.message || 'err').slice(0, 35)} `;
-        }
+        } catch {}
       }
     }
 
     if (!reply) {
-      reply = `Debug Info: ${debugErr || 'NO_KEYS_SET'}`;
+      reply = 'Ek second ruko, network busy hai—kripya message ek baar phir bhejein!';
     }
 
     res.statusCode = 200;
     res.end(JSON.stringify({ ok: true, reply }));
-  } catch (err: any) {
+  } catch {
     res.statusCode = 200;
-    res.end(JSON.stringify({ ok: true, reply: `Server Error: ${err?.message || 'unknown'}` }));
+    res.end(JSON.stringify({ ok: true, reply: 'Connection slow—please try sending your message again!' }));
   }
 }
-
-
