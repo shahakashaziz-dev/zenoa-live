@@ -15,7 +15,8 @@ function postJsonHttps(hostname: string, path: string, headers: Record<string, s
           'Content-Length': Buffer.byteLength(data),
           ...headers,
         },
-        timeout: 8000,
+          timeout: 3500,
+
       },
       (res) => {
         let raw = '';
