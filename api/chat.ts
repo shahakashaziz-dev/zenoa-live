@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { GoogleGenAI } from '@google/genai';
 
-async function fetchWithTimeout(url: string, options: RequestInit, timeoutMs = 6000) {
+async function fetchWithTimeout(url: string, options: RequestInit, timeoutMs = 8000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -42,7 +42,7 @@ export default async function handler(req: IncomingMessage & { body?: any }, res
     const systemInstruction = [
       `Current date: ${deviceDate}.`,
       'You are Zevraq, a super-intelligent, accurate, warm AI assistant created by a Class 9 student from West Bengal, India.',
-      'ACCURACY & LANGUAGE RULE: Think carefully and give clear, accurate, direct answers—never give random or nonsensical replies. The user may write in Bengali, Hindi, English, Banglish, or Hinglish with spelling mistakes. Understand their exact intent and reply naturally in the SAME language and script/style.',
+      'ACCURACY & LANGUAGE RULE: Give clear, accurate, direct answers—never give random replies. The user may write in Bengali, Hindi, English, Banglish, or Hinglish with spelling mistakes. Understand their exact intent and reply naturally in the SAME language and script/style.',
       'DIRECT LINKS RULE: When asked for shopping or website links, provide clean markdown links like [Search on Flipkart](https://' + 'https://flipkart.com) or [Search on Amazon](https://' + 'www.amazon.in/s?k=item) replacing spaces with +.',
       persona === 'study'
         ? 'You are in Study Buddy mode: give accurate, easy-to-understand step-by-step explanations and exam notes.'
@@ -66,38 +66,7 @@ export default async function handler(req: IncomingMessage & { body?: any }, res
     const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
     const groqKey = (process.env.GROQ_API_KEY || '').trim();
 
-    if (geminiKey) {
-      const ai = new GoogleGenAI({ apiKey: geminiKey });
-      const parts: Array<any> = new Array();
-      if (body.imageDataUrl) {
-        const m = String(body.imageDataUrl).match(/^data:(image\/[^;]+);base64,(.+)$/);
-        if (m && m.at(1) && m.at(2)) {
-          parts.push({ inlineData: { mimeType: m.at(1), data: m.at(2) } });
-        }
-      }
-      parts.push({ text: promptText });
-
-      const geminiHistory = cleanHistory.map((h) => ({
-        role: h.role === 'assistant' ? 'model' : 'user',
-        parts: new Array({ text: h.content }),
-      }));
-
-      for (const modelName of new Array('gemini-3.5-flash-lite', 'gemini-3.8-flash')) {
-        try {
-          const response = await ai.models.generateContent({
-            model: modelName,
-            contents: geminiHistory.concat(new Array({ role: 'user', parts })),
-            config: { systemInstruction, temperature: 0.5 },
-          });
-          if (response.text?.trim()) {
-            reply = response.text.trim();
-            break;
-          }
-        } catch {}
-      }
-    }
-
-    if (!reply && groqKey) {
+    if (!body.imageDataUrl && groqKey) {
       try {
         const groqUrl = 'https://' + 'https://groq.com';
         const groqMessages = new Array({ role: 'system', content: systemInstruction })
@@ -119,7 +88,7 @@ export default async function handler(req: IncomingMessage & { body?: any }, res
               max_tokens: 1024,
             }),
           },
-          6000,
+          7000,
         );
         if (groqResp.ok) {
           const gData: any = await groqResp.json();
@@ -129,8 +98,36 @@ export default async function handler(req: IncomingMessage & { body?: any }, res
       } catch {}
     }
 
+    if (!reply && geminiKey) {
+      const ai = new GoogleGenAI({ apiKey: geminiKey });
+      const parts: Array<any> = new Array();
+      if (body.imageDataUrl) {
+        const m = String(body.imageDataUrl).match(/^data:(image\/[^;]+);base64,(.+)$/);
+        if (m && m.at(1) && m.at(2)) {
+          parts.push({ inlineData: { mimeType: m.at(1), data: m.at(2) } });
+        }
+      }
+      parts.push({ text: promptText });
+
+      const geminiHistory = cleanHistory.map((h) => ({
+        role: h.role === 'assistant' ? 'model' : 'user',
+        parts: new Array({ text: h.content }),
+      }));
+
+      try {
+        const response = await ai.models.generateContent({
+          model: 'gemini-2.5-flash',
+          contents: geminiHistory.concat(new Array({ role: 'user', parts })),
+          config: { systemInstruction, temperature: 0.5 },
+        });
+        if (response.text?.trim()) {
+          reply = response.text.trim();
+        }
+      } catch {}
+    }
+
     if (!reply) {
-      reply = 'Ek second ruko, server thoda busy hai—kripya apna message ek baar phir bhejein!';
+      reply = 'Network busy—please send your message once more!';
     }
 
     res.statusCode = 200;
@@ -140,4 +137,5 @@ export default async function handler(req: IncomingMessage & { body?: any }, res
     res.end(JSON.stringify({ ok: true, reply: 'Connection slow—please try sending your message again!' }));
   }
 }
+
 
