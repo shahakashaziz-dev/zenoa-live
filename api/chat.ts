@@ -63,39 +63,49 @@ export default async function handler(req: IncomingMessage & { body?: any }, res
       : new Array();
 
     let reply = '';
+    let debugErr = '';
     const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
     const groqKey = (process.env.GROQ_API_KEY || '').trim();
 
     if (!body.imageDataUrl && groqKey) {
-      try {
-        const groqUrl = 'https://' + 'https://groq.com';
-        const groqMessages = new Array({ role: 'system', content: systemInstruction })
-          .concat(cleanHistory)
-          .concat(new Array({ role: 'user', content: promptText }));
+      const groqUrl = 'https://' + 'https://groq.com';
+      const groqMessages = new Array({ role: 'system', content: systemInstruction })
+        .concat(cleanHistory)
+        .concat(new Array({ role: 'user', content: promptText }));
 
-        const groqResp = await fetchWithTimeout(
-          groqUrl,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${groqKey}`,
+      for (const groqModel of new Array('llama-3.1-8b-instant', 'openai/gpt-oss-120b', 'llama-3.3-70b-versatile')) {
+        try {
+          const groqResp = await fetchWithTimeout(
+            groqUrl,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${groqKey}`,
+              },
+              body: JSON.stringify({
+                model: groqModel,
+                messages: groqMessages,
+                temperature: 0.5,
+                max_tokens: 1024,
+              }),
             },
-            body: JSON.stringify({
-              model: 'llama-3.3-70b-versatile',
-              messages: groqMessages,
-              temperature: 0.5,
-              max_tokens: 1024,
-            }),
-          },
-          7000,
-        );
-        if (groqResp.ok) {
-          const gData: any = await groqResp.json();
-          const gText = gData?.choices?.[0]?.message?.content?.trim();
-          if (gText) reply = gText;
+            7000,
+          );
+          if (groqResp.ok) {
+            const gData: any = await groqResp.json();
+            const gText = gData?.choices?.[0]?.message?.content?.trim();
+            if (gText) {
+              reply = gText;
+              break;
+            }
+          } else {
+            debugErr += `Groq(${groqModel}):${groqResp.status} `;
+          }
+        } catch (ge: any) {
+          debugErr += `GroqErr:${ge?.message || 'fail'} `;
         }
-      } catch {}
+      }
     }
 
     if (!reply && geminiKey) {
@@ -114,27 +124,32 @@ export default async function handler(req: IncomingMessage & { body?: any }, res
         parts: new Array({ text: h.content }),
       }));
 
-      try {
-        const response = await ai.models.generateContent({
-          model: 'gemini-2.5-flash',
-          contents: geminiHistory.concat(new Array({ role: 'user', parts })),
-          config: { systemInstruction, temperature: 0.5 },
-        });
-        if (response.text?.trim()) {
-          reply = response.text.trim();
+      for (const modelName of new Array('gemini-2.5-flash', 'gemini-2.5-flash-lite')) {
+        try {
+          const response = await ai.models.generateContent({
+            model: modelName,
+            contents: geminiHistory.concat(new Array({ role: 'user', parts })),
+            config: { systemInstruction, temperature: 0.5 },
+          });
+          if (response.text?.trim()) {
+            reply = response.text.trim();
+            break;
+          }
+        } catch (e: any) {
+          debugErr += `Gem(${modelName}):${(e?.message || 'err').slice(0, 35)} `;
         }
-      } catch {}
+      }
     }
 
     if (!reply) {
-      reply = 'Network busy—please send your message once more!';
+      reply = `Debug Info: ${debugErr || 'NO_KEYS_SET'}`;
     }
 
     res.statusCode = 200;
     res.end(JSON.stringify({ ok: true, reply }));
-  } catch {
+  } catch (err: any) {
     res.statusCode = 200;
-    res.end(JSON.stringify({ ok: true, reply: 'Connection slow—please try sending your message again!' }));
+    res.end(JSON.stringify({ ok: true, reply: `Server Error: ${err?.message || 'unknown'}` }));
   }
 }
 
