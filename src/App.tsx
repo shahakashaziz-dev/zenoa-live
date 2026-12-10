@@ -858,6 +858,17 @@ export default function App() {
 
           <div className="flex items-center gap-1.5 shrink-0">
             <PWAInstallButton />
+                      <a
+                      href={'https://github.com' + '/shahakashaziz-dev/zenoa-live/releases/download/V1.0/app-release.apk'}
+
+
+            target="_blank"
+            rel="noopener noreferrer"
+            className="min-h-[34px] px-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 text-white text-xs font-semibold inline-flex items-center gap-1 shadow-sm hover:opacity-95 transition"
+          >
+            ⬇ Get App
+          </a>
+
             <button
               type="button"
               onClick={() => setDarkMode((d) => !d)}
